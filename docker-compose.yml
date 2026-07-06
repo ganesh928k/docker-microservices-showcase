@@ -1,0 +1,65 @@
+services:
+  database:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: showcase_db
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d showcase_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cache:
+    image: redis:7-alpine
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    environment:
+      PORT: 3000
+      DB_HOST: database
+      DB_USER: admin
+      DB_PASSWORD: password
+      DB_NAME: showcase_db
+      REDIS_HOST: cache
+    networks:
+      - app_net
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    networks:
+      - app_net
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "80:80"
+    networks:
+      - app_net
+    depends_on:
+      - frontend
+      - backend
+
+volumes:
+  db_data:
+
+networks:
+  app_net:
+    driver: bridge
